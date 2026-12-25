@@ -72,8 +72,16 @@ gate2() {
   run_logged gate2-version "$TELA_BIN" --version || { upload_results; return 1; }
   run_logged gate2-doctor "$TELA_BIN" doctor
   local rc=$?
+  # doctor exits 1 when no checkpoints are downloaded yet (gate3 does
+  # that); gate2 only needs the GPU recognised as supported.
+  if grep -q "supported" "$RESULT_DIR/gate2-doctor.log" 2>/dev/null; then
+    log "GATE 2 PASSED (GPU supported; doctor rc=$rc expected before model download)"
+    upload_results
+    return 0
+  fi
+  log "GATE 2 FAILED: doctor did not report a supported GPU (rc=$rc)"
   upload_results
-  return "$rc"
+  return 1
 }
 
 # render <name> <extra args...>
