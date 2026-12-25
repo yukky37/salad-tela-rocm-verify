@@ -1,0 +1,131 @@
+# Build the Salad tela-rocm verification image and push it to GHCR.
+#
+# Manual trigger only: nothing builds (or publishes) on push.
+# Image: ghcr.io/<repository_owner>/salad-tela-rocm-verify:{latest,sha-<commit>}
+# First publish creates a PRIVATE package by default, even from a public
+# repository. Salad can pull a private GHCR image with a PAT entered in the
+# Salad Portal (see README.md), so the package does not need to be public.
+name: build
+
+"on":
+  workflow_dispatch:
+    inputs:
+      build_jobs:
+        description: "Parallel HIP compile jobs (0 = auto: 4 public repo / 2 private repo)"
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # GitHub-hosted job hard limit is 360 minutes; stop a little before it
+    # so the size-report step still gets a chance to run on slow builds.
+    timeout-minutes: 350
+    steps:
+      - name: Free disk space (remove preinstalled toolchains)
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/powershell \
+            /usr/share/swift \
+            /usr/local/.ghcup
+          sudo docker image prune --all --force || true
+          df -h /
+
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Resolve image name and build jobs
+        id: cfg
+        env:
+          INPUT_JOBS: ${{ inputs.build_jobs }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "image=ghcr.io/${owner}/salad-tela-rocm-verify" >> "$GITHUB_OUTPUT"
+          if [ "${INPUT_JOBS}" != "0" ] && [ -n "${INPUT_JOBS}" ]; then
+            jobs="${INPUT_JOBS}"
+          elif [ "${REPO_PRIVATE}" = "true" ]; then
+            # Private-repo standard runner: 2 CPU / 8 GB RAM.
+            jobs=2
+          else
+            # Public-repo standard runner: 4 CPU / 16 GB RAM.
+            jobs=4
+          fi
+          echo "jobs=${jobs}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${owner}/salad-tela-rocm-verify jobs=${jobs} private=${REPO_PRIVATE}"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.cfg.outputs.image }}:latest
+            ${{ steps.cfg.outputs.image }}:sha-${{ github.sha }}
+          build-args: |
+            BUILD_JOBS=${{ steps.cfg.outputs.jobs }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          # Registry cache, not the Actions cache: the ROCm base alone is
+          # 6.89 GB compressed, which does not fit usefully in the 10 GB
+          # per-repository Actions cache. The cache lives in a separate
+          # :buildcache tag; mode=max keeps the builder stage (HIP compile).
+          cache-from: type=registry,ref=${{ steps.cfg.outputs.image }}:buildcache
+          cache-to: type=registry,ref=${{ steps.cfg.outputs.image }}:buildcache,mode=max
+          # Plain single-platform manifest: attestation manifests
+          # (unknown/unknown entries) can confuse Salad's image pull.
+          provenance: false
+          sbom: false
+
+      - name: Report pushed image size
+        if: always()
+        env:
+          IMAGE: ${{ steps.cfg.outputs.image }}
+        run: |
+          df -h /
+          docker buildx imagetools inspect "${IMAGE}:latest" || true
+          # Compressed size = sum of layer sizes in the manifest.
+          docker buildx imagetools inspect "${IMAGE}:latest" --raw > /tmp/manifest.json || exit 0
+          python3 - <<'PY'
+          import json, os
+          with open("/tmp/manifest.json") as f:
+              m = json.load(f)
+          layers = m.get("layers", [])
+          total = sum(l.get("size", 0) for l in layers)
+          print(f"layers: {len(layers)}")
+          for l in layers:
+              print(f"  {l.get('size', 0) / 1e9:6.2f} GB  {l.get('digest', '')[:19]}")
+          print(f"compressed total: {total / 1e9:.2f} GB (Salad limit: 35 GB)")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a") as f:
+                  f.write(f"## Image\n\n- `{os.environ['IMAGE']}:latest`\n")
+                  f.write(f"- compressed size: **{total / 1e9:.2f} GB** / 35 GB limit\n")
+                  f.write(f"- layers: {len(layers)}\n")
+          PY
