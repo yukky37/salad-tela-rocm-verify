@@ -83,6 +83,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          file: ./Dockerfile.cuda
           platforms: linux/amd64
           push: true
           tags: |
