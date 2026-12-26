@@ -51,6 +51,7 @@ fi
 
 gate1() {
   log "=== GATE 1: enumerate ==="
+  if [ "${TELA_CUDA:-0}" = "1" ]; then run_logged gate1-nvidia-smi nvidia-smi; local rc=$?; upload_results; return "$rc"; fi
   ls -l /dev/dxg 2>&1 | tee "$RESULT_DIR/gate1-devices.log"
   run_logged gate1-rocminfo rocminfo
   local rc=$?

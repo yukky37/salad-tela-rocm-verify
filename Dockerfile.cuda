@@ -1,0 +1,11 @@
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates jq procps tar && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/tela.tar.gz https://github.com/sfumato-ai/tela/releases/latest/download/tela-linux-x86_64-cu128.tar.gz \
+ && mkdir -p /opt/tela && tar -xzf /tmp/tela.tar.gz -C /opt/tela && rm /tmp/tela.tar.gz && ls -la /opt/tela/bin
+COPY scripts/ /opt/verify/scripts/
+COPY prompts/ /opt/verify/prompts/
+RUN chmod +x /opt/verify/scripts/*.sh && mkdir -p /work/models /work/results
+ENV TELA_BIN=/opt/tela/bin/tela TELA_MODELS=/work/models RESULT_DIR=/work/results GATE=all TELA_CUDA=1
+WORKDIR /work
+ENTRYPOINT ["/opt/verify/scripts/entrypoint.sh"]
