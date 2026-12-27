@@ -7,6 +7,12 @@
 set -u
 cd "$(dirname "$0")"
 
+if [ "${GATE:-}" = "gpucmp" ]; then
+  # Unified-condition comparison; gpucmp.sh serves the encrypted
+  # output over HTTP and stays up until manually stopped.
+  exec ./gpucmp.sh
+fi
+
 ./verify.sh
 rc=$?
 echo "[entrypoint] gate finished rc=$rc"
