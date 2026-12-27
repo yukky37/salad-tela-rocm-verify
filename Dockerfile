@@ -39,9 +39,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
+# WSL2/dxg (Salad): Linux path reserves >=128GiB VA in one shot and fails;
+# enable the Windows staged fallback (32GiB -> 1.5x VRAM -> 1x VRAM).
+COPY patches/heap-wsl2-fallback.patch /src/heap-wsl2-fallback.patch
 RUN git clone "${TELA_ROCM_REPO}" tela-rocm \
     && cd tela-rocm \
     && git checkout "${TELA_ROCM_REF}" \
+    && git apply /src/heap-wsl2-fallback.patch \
     && git rev-parse HEAD > /src/tela-rocm-commit.txt
 
 # Build per upstream README "Quick Build (Linux / ROCm)", with the default

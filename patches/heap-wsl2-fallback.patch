@@ -1,0 +1,11 @@
+--- a/native/src/core/heap.cpp
++++ b/native/src/core/heap.cpp
+@@ -419,7 +419,7 @@ void Heap::ensure_reserved() {
+     reserve(std::min<std::size_t>(std::max<std::size_t>(vram.free_bytes / 2, std::size_t(16) << 20), std::size_t(64) << 20));
+     return;
+   }
+-#if defined(TELA_ROCM) && defined(_WIN32)
++#if defined(TELA_ROCM)
+   // Windows WDDM 的 GPU 虚拟地址保留上限比 Linux 严格，逐档回退至 1x 显存上限
+   const std::size_t want = std::max<std::size_t>(vram.total_bytes + os::host_mem_info().total_bytes, std::size_t(128) << 30);
+   const std::size_t candidates[] = {
