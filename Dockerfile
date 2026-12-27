@@ -24,7 +24,7 @@ ARG ROCM_TAG=7.2.4-complete
 ARG TELA_ROCM_REPO=https://github.com/jaseyou/tela-rocm.git
 # Pinned to the commit inspected on 2026-12-25 (v0.5.23-rocm.1 era,
 # gfx1200 default target). Override to track a newer commit deliberately.
-ARG TELA_ROCM_REF=41711ed1c656838ce8d0a841108db2fdf9e99c75
+ARG TELA_ROCM_REF=9c98a1ade179e290a6acca93d7632b5d0d5a7965
 ARG BUILD_JOBS=4
 
 # ---------------------------------------------------------------- builder
